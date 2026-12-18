@@ -204,3 +204,28 @@ class TestReviewRegressions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTamperAndCLI(unittest.TestCase):
+    def test_object_setattr_tampering_rejected_on_use(self):
+        sched = parse("0 9 * * *")
+        object.__setattr__(sched, "minutes", frozenset({999}))
+        with self.assertRaises(CronError):
+            next_after(sched, datetime(2026, 1, 1, tzinfo=UTC))
+        with self.assertRaises(CronError):
+            prev_before(sched, datetime(2026, 1, 1, tzinfo=UTC))
+
+    def test_cli_prev_and_before(self):
+        import subprocess, sys
+        out = subprocess.run(
+            [sys.executable, "-m", "cronlens", "0 9 * * MON",
+             "--before", "2026-12-19T02:05:00Z", "--prev", "--count", "2"],
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.splitlines(),
+                         ["2026-12-14T09:00:00+00:00", "2026-12-07T09:00:00+00:00"])
+        bad = subprocess.run(
+            [sys.executable, "-m", "cronlens", "* * * * *", "--after", ""],
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(bad.returncode, 2)
+        self.assertNotIn("Traceback", bad.stderr)

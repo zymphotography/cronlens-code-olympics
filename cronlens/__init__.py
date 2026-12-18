@@ -279,6 +279,7 @@ def _check_moment(value, label):
 def next_after(expr, after: datetime) -> datetime:
     """First fire time strictly after `after` (must be timezone-aware)."""
     sched = expr if isinstance(expr, Schedule) else parse(expr)
+    sched.__post_init__()  # re-validate: catches object.__setattr__ tampering
     _check_moment(after, "after")
     times = sorted((h, m) for h in sched.hours for m in sched.minutes)
     after_key = _instant_key(after)
@@ -315,6 +316,7 @@ def next_n(expr, after: datetime, count: int) -> list:
     if not 1 <= count <= MAX_COUNT:
         raise CronError(f"count must be between 1 and {MAX_COUNT}, got {count}")
     sched = expr if isinstance(expr, Schedule) else parse(expr)
+    sched.__post_init__()  # re-validate: catches object.__setattr__ tampering
     results = []
     cursor = after
     for _ in range(count):
@@ -332,6 +334,7 @@ def prev_before(expr, before: datetime) -> datetime:
     as a UTC instant (fold-safe).
     """
     sched = expr if isinstance(expr, Schedule) else parse(expr)
+    sched.__post_init__()  # re-validate: catches object.__setattr__ tampering
     _check_moment(before, "before")
     times = sorted(((h, m) for h in sched.hours for m in sched.minutes), reverse=True)
     before_key = _instant_key(before)
@@ -365,6 +368,7 @@ def prev_n(expr, before: datetime, count: int) -> list:
     if not 1 <= count <= MAX_COUNT:
         raise CronError(f"count must be between 1 and {MAX_COUNT}, got {count}")
     sched = expr if isinstance(expr, Schedule) else parse(expr)
+    sched.__post_init__()  # re-validate: catches object.__setattr__ tampering
     results = []
     cursor = before
     for _ in range(count):

@@ -9,7 +9,7 @@ oversized, and unsupported inputs are rejected with a clear error naming the
 field and the reason where applicable; there are no tracebacks and no silent
 fallbacks.
 
-**Precision highlights, all covered by the test suite (56 tests, all green):**
+**Precision highlights, all covered by the test suite (58 tests, all green):**
 
 - **DST handled exactly:** nonexistent local times in a spring-forward gap
   are skipped; ambiguous fall-back times fire once, at the first occurrence,
@@ -59,7 +59,7 @@ next_after("0 0 29 2 *", datetime(2027, 3, 1, tzinfo=timezone.utc))
 python3 -m unittest discover -s tests -v
 ```
 
-56 tests, all green, covering the edge cases listed below.
+58 tests, all green, covering the edge cases listed below.
 
 ## Decisions
 
@@ -126,6 +126,6 @@ missing CLI `--before` flag — all fixed with regression tests. The
 follow-up re-review scored it 9.7/10; its two remaining boundary bugs
 (non-UTC-offset calendar extremes, CLI empty-string arguments silently
 falling back to "now") were likewise fixed with regression tests. All
-behavior claims above are backed by the test suite in `tests/` (56 tests,
+behavior claims above are backed by the test suite in `tests/` (58 tests,
 all green), and the final code was reviewed and run by the team before
 submission.
