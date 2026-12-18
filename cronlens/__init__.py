@@ -111,6 +111,7 @@ class Schedule:
                 raise CronError(f"Schedule.{name} must be a bool")
 
     def explain(self) -> str:
+        self.__post_init__()  # re-validate against tampering
         def fmt(values):
             return ",".join(str(v) for v in sorted(values))
 

@@ -202,9 +202,6 @@ class TestReviewRegressions(unittest.TestCase):
             self.assertEqual(prev_n(a, start, 3), prev_n(b, start, 3))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class TestTamperAndCLI(unittest.TestCase):
     def test_object_setattr_tampering_rejected_on_use(self):
@@ -229,3 +226,7 @@ class TestTamperAndCLI(unittest.TestCase):
             capture_output=True, text=True, timeout=30)
         self.assertEqual(bad.returncode, 2)
         self.assertNotIn("Traceback", bad.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
