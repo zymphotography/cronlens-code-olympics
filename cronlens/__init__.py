@@ -23,7 +23,11 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-__all__ = ["CronError", "NoMatchError", "Schedule", "parse", "next_after", "next_n"]
+__all__ = [
+    "CronError", "NoMatchError", "Schedule", "parse",
+    "next_after", "next_n", "prev_before", "prev_n",
+]
+__version__ = "1.1.0"
 
 MAX_EXPR_LEN = 500
 MAX_COUNT = 1000
@@ -82,6 +86,29 @@ class Schedule:
     dow: frozenset  # normalized: 0=Sunday .. 6=Saturday
     dom_star: bool
     dow_star: bool
+
+    def __post_init__(self):
+        # A hand-built Schedule is validated exactly like a parsed one:
+        # no empty fields, no out-of-range values, no non-integer junk.
+        bounds = [
+            ("minutes", self.minutes, 0, 59), ("hours", self.hours, 0, 23),
+            ("dom", self.dom, 1, 31), ("months", self.months, 1, 12),
+            ("dow", self.dow, 0, 6),
+        ]
+        for name, values, lo, hi in bounds:
+            try:
+                frozen = frozenset(values)
+            except TypeError:
+                raise CronError(f"Schedule.{name} must be an iterable of integers")
+            if not frozen:
+                raise CronError(f"Schedule.{name} selects no values")
+            for v in frozen:
+                if isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+                    raise CronError(f"Schedule.{name}: {v!r} is out of range {lo}-{hi}")
+            object.__setattr__(self, name, frozen)
+        for name in ("dom_star", "dow_star"):
+            if not isinstance(getattr(self, name), bool):
+                raise CronError(f"Schedule.{name} must be a bool")
 
     def explain(self) -> str:
         def fmt(values):
@@ -263,5 +290,60 @@ def next_n(expr, after: datetime, count: int) -> list:
     cursor = after
     for _ in range(count):
         cursor = next_after(sched, cursor)
+        results.append(cursor)
+    return results
+
+
+def _check_moment(value, label):
+    if not isinstance(value, datetime):
+        raise CronError(f"'{label}' must be a datetime, got {type(value).__name__}")
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise CronError(f"'{label}' must be timezone-aware; a naive time is ambiguous")
+    return value
+
+
+def prev_before(expr, before: datetime) -> datetime:
+    """Last fire time strictly before `before` (must be timezone-aware).
+
+    Exact mirror of next_after: same Vixie day rule, spring-forward gap
+    times never fire, fall-back ambiguous times fire once at the first
+    occurrence, and the result is always strictly earlier than `before`
+    as a UTC instant (fold-safe).
+    """
+    sched = expr if isinstance(expr, Schedule) else parse(expr)
+    _check_moment(before, "before")
+    times = sorted(((h, m) for h in sched.hours for m in sched.minutes), reverse=True)
+    before_utc = before.astimezone(timezone.utc)
+    start_day = before.date()
+    for offset in range(SEARCH_DAYS):
+        day = start_day - timedelta(days=offset)
+        if not _day_matches(sched, day):
+            continue
+        for hour, minute in times:
+            candidate = datetime(
+                day.year, day.month, day.day, hour, minute, tzinfo=before.tzinfo
+            )
+            if candidate.astimezone(timezone.utc) >= before_utc:
+                continue
+            if not _exists_locally(candidate):
+                continue
+            return candidate
+    raise NoMatchError(
+        f"'{sched.expr}' never fires within 10 years before {before.isoformat()} "
+        "(for example, February 31 does not exist)"
+    )
+
+
+def prev_n(expr, before: datetime, count: int) -> list:
+    """The last `count` fire times strictly before `before`, newest first."""
+    if isinstance(count, bool) or not isinstance(count, int):
+        raise CronError(f"count must be an integer, got {type(count).__name__}")
+    if not 1 <= count <= MAX_COUNT:
+        raise CronError(f"count must be between 1 and {MAX_COUNT}, got {count}")
+    sched = expr if isinstance(expr, Schedule) else parse(expr)
+    results = []
+    cursor = before
+    for _ in range(count):
+        cursor = prev_before(sched, cursor)
         results.append(cursor)
     return results

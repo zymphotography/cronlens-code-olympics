@@ -7,7 +7,7 @@ import sys
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import CronError, next_n, parse
+from . import CronError, next_n, parse, prev_n
 
 
 def _parse_after(text: str) -> datetime:
@@ -39,6 +39,8 @@ def main(argv=None) -> int:
     parser.add_argument("--count", type=int, default=5, help="how many fire times (1-1000, default 5)")
     parser.add_argument("--tz", help="IANA timezone for wall-clock matching, e.g. Asia/Shanghai")
     parser.add_argument("--explain", action="store_true", help="also print the parsed fields")
+    parser.add_argument("--prev", action="store_true",
+                        help="print previous fire times (newest first) instead of next")
     args = parser.parse_args(argv)
 
     try:
@@ -52,7 +54,8 @@ def main(argv=None) -> int:
             after = after.astimezone(zone)
         if args.explain:
             print(schedule.explain())
-        for fire in next_n(schedule, after, args.count):
+        fires = prev_n(schedule, after, args.count) if args.prev else next_n(schedule, after, args.count)
+        for fire in fires:
             print(fire.isoformat())
     except CronError as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -16,3 +16,8 @@ for expr in ["61 * * * *", "0 0 31 2 *", "0 22-2 * * *"]:
         next_n(expr, AFTER, 1)
     except CronError as exc:
         print(expr, "->", exc)
+
+from cronlens import prev_n
+print("prev of 0 9 * * MON:")
+for fire in prev_n("0 9 * * MON", AFTER, 3):
+    print("  ", fire.isoformat())

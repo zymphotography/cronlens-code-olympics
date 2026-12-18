@@ -1,15 +1,17 @@
 # CronLens
 
+[![tests](https://github.com/zymphotography/cronlens-code-olympics/actions/workflows/tests.yml/badge.svg)](https://github.com/zymphotography/cronlens-code-olympics/actions/workflows/tests.yml)
+
 **Discipline: Precision** — Code Olympics Winter Championship 2026.
 
-CronLens is a strict 5-field cron parser and next-fire calculator. It answers
+CronLens is a strict 5-field cron parser and next/previous-fire calculator. It answers
 one question exactly — *when does this schedule fire next?* — and refuses to
 guess when the input is empty, malformed, huge, or ambiguous. Invalid,
 oversized, and unsupported inputs are rejected with a clear error naming the
 field and the reason where applicable; there are no tracebacks and no silent
 fallbacks.
 
-**Precision highlights, all covered by the test suite (41 tests, all green):**
+**Precision highlights, all covered by the test suite (51 tests, all green):**
 
 - **DST handled exactly:** nonexistent local times in a spring-forward gap
   are skipped; ambiguous fall-back times fire once, at the first occurrence,
@@ -18,7 +20,15 @@ fallbacks.
   2096→2104 eight-year leap gap.
 - **Hostile input rejected, not crashed on:** empty, malformed, oversized
   (10000-digit), NUL bytes, and unsupported Quartz syntax all fail fast with
-  a clear error instead of a traceback or a silent guess.
+  a clear error instead of a traceback or a silent guess. A seeded fuzz run
+  (3,000 random strings) asserts nothing but `CronError` ever escapes.
+- **Symmetric prev/next:** `prev_before`/`prev_n` mirror `next_after`/`next_n`
+  exactly (same DST and day rules), property-tested for round-tripping.
+- **Multi-zone DST:** tested in America/New_York, Europe/London,
+  Australia/Sydney, Australia/Lord_Howe (30-minute shift), and
+  Pacific/Apia (the whole skipped day, 2011-12-30).
+- **CI:** GitHub Actions runs the full suite on Python 3.9 and 3.12 on
+  every push.
 
 ## Run it
 
@@ -32,13 +42,14 @@ python3 -m cronlens "*/15 9-17 * * MON-FRI" --after 2026-12-19T02:05:00Z --count
 
 python3 -m cronlens "0 9 * * *" --tz Asia/Shanghai --explain
 python3 demo.py
+python3 -m cronlens "0 9 * * MON" --prev --count 3
 ```
 
 Library use:
 
 ```python
 from datetime import datetime, timezone
-from cronlens import next_after, next_n, parse, CronError
+from cronlens import next_after, next_n, prev_before, prev_n, parse, CronError
 
 next_after("0 0 29 2 *", datetime(2027, 3, 1, tzinfo=timezone.utc))
 # datetime(2028, 2, 29, 0, 0, tzinfo=timezone.utc)
@@ -50,7 +61,7 @@ next_after("0 0 29 2 *", datetime(2027, 3, 1, tzinfo=timezone.utc))
 python3 -m unittest discover -s tests -v
 ```
 
-41 tests, all green, covering the edge cases listed below.
+51 tests, all green, covering the edge cases listed below.
 
 ## Decisions
 
@@ -87,7 +98,9 @@ February 31 never firing; year rollover; the DOM/DOW OR rule and the
 `*/1` star rule; DST spring-forward gap and fall-back ambiguity
 (America/New_York); fixed-offset zones; CLI exit codes with no tracebacks.
 Correctness of the search is also checked against an independent
-minute-by-minute brute-force oracle on fixed and seeded-random expressions.
+minute-by-minute brute-force oracle on fixed and seeded-random expressions,
+plus seeded property tests (strictly increasing/decreasing instants, field
+matching, prev/next round-trip) and a 3,000-case fuzz run.
 
 ## Not handled (deliberately)
 
@@ -104,6 +117,9 @@ Built during the event window with AI assistance (Muse) for code and test
 drafting, plus an external model for hostile-input test ideas. The code was
 then cross-reviewed by Antigravity (Gemini 4 Neon), which found 2 real bugs —
 a DST fall-back case that could return a past time, and a day-of-week step
-that wrongly included Sunday — both fixed with regression tests added. All
-behavior claims above are backed by the test suite in `tests/` (41 tests, all
-green), and the final code was reviewed and run by the team before submission.
+that wrongly included Sunday — both fixed with regression tests added. A third independent review
+(Amazon Quick, Smart tier) scored it 9.0/10 with no new bugs and suggested
+adding CI, which was done along with property/fuzz tests and symmetric
+prev-fire calculation. All behavior claims above are backed by the test
+suite in `tests/` (51 tests, all green, also run in CI), and the final code
+was reviewed and run by the team before submission.
