@@ -166,5 +166,41 @@ class TestMultiZoneDST(unittest.TestCase):
             prev_before("0 0 31 2 *", datetime(2026, 1, 1, tzinfo=UTC))
 
 
+class TestReviewRegressions(unittest.TestCase):
+    """Regressions from the Antigravity re-review (scored 9.2/10)."""
+
+    def test_calendar_extremes_raise_nomatch_not_overflow(self):
+        # Searching past year 9999 / before year 1 must surface as
+        # NoMatchError, never an uncaught OverflowError.
+        with self.assertRaises(NoMatchError):
+            next_after("0 0 29 2 *", datetime(9998, 1, 1, tzinfo=UTC))
+        with self.assertRaises(NoMatchError):
+            prev_before("0 0 29 2 *", datetime(2, 1, 1, tzinfo=UTC))
+
+    def test_calendar_extremes_non_utc_offset(self):
+        # Instants beyond the UTC-representable range must not raise
+        # OverflowError; a valid wall-clock answer is returned where
+        # one exists, NoMatchError where none does.
+        minus5 = timezone(timedelta(hours=-5))
+        plus5 = timezone(timedelta(hours=5))
+        got = next_after("* * * * *", datetime(9999, 12, 31, 20, 0, tzinfo=minus5))
+        self.assertEqual(got, datetime(9999, 12, 31, 20, 1, tzinfo=minus5))
+        got = prev_before("* * * * *", datetime(1, 1, 1, 1, 0, tzinfo=plus5))
+        self.assertEqual(got, datetime(1, 1, 1, 0, 59, tzinfo=plus5))
+        with self.assertRaises(NoMatchError):
+            next_after("* * * * *", datetime(9999, 12, 31, 23, 59, tzinfo=minus5))
+
+    def test_star_in_list_is_order_independent(self):
+        # "*,15" and "15,*" select the same days, so the Vixie star
+        # flag -- and therefore the fire times -- must be identical.
+        for expr_a, expr_b in [("0 0 *,15 * 1", "0 0 15,* * 1"),
+                               ("0 0 * * *,1", "0 0 * * 1,*")]:
+            a, b = parse(expr_a), parse(expr_b)
+            self.assertEqual((a.dom_star, a.dow_star), (b.dom_star, b.dow_star))
+            start = datetime(2026, 12, 19, tzinfo=UTC)
+            self.assertEqual(next_n(a, start, 3), next_n(b, start, 3))
+            self.assertEqual(prev_n(a, start, 3), prev_n(b, start, 3))
+
+
 if __name__ == "__main__":
     unittest.main()

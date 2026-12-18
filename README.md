@@ -1,7 +1,5 @@
 # CronLens
 
-[![tests](https://github.com/zymphotography/cronlens-code-olympics/actions/workflows/tests.yml/badge.svg)](https://github.com/zymphotography/cronlens-code-olympics/actions/workflows/tests.yml)
-
 **Discipline: Precision** — Code Olympics Winter Championship 2026.
 
 CronLens is a strict 5-field cron parser and next/previous-fire calculator. It answers
@@ -11,7 +9,7 @@ oversized, and unsupported inputs are rejected with a clear error naming the
 field and the reason where applicable; there are no tracebacks and no silent
 fallbacks.
 
-**Precision highlights, all covered by the test suite (51 tests, all green):**
+**Precision highlights, all covered by the test suite (56 tests, all green):**
 
 - **DST handled exactly:** nonexistent local times in a spring-forward gap
   are skipped; ambiguous fall-back times fire once, at the first occurrence,
@@ -27,8 +25,8 @@ fallbacks.
 - **Multi-zone DST:** tested in America/New_York, Europe/London,
   Australia/Sydney, Australia/Lord_Howe (30-minute shift), and
   Pacific/Apia (the whole skipped day, 2011-12-30).
-- **CI:** GitHub Actions runs the full suite on Python 3.9 and 3.12 on
-  every push.
+- **Calendar extremes:** searching past year 9999 or before year 1
+  raises `NoMatchError`, never an uncaught `OverflowError`.
 
 ## Run it
 
@@ -61,7 +59,7 @@ next_after("0 0 29 2 *", datetime(2027, 3, 1, tzinfo=timezone.utc))
 python3 -m unittest discover -s tests -v
 ```
 
-51 tests, all green, covering the edge cases listed below.
+56 tests, all green, covering the edge cases listed below.
 
 ## Decisions
 
@@ -72,9 +70,10 @@ python3 -m unittest discover -s tests -v
   case-insensitive), day-of-week `0` and `7` both Sunday, and the aliases
   `@hourly @daily @midnight @weekly @monthly @yearly @annually`.
 - **Day rule (Vixie):** when both day-of-month and day-of-week are
-  restricted (field text does not start with `*`), a day matches if
-  *either* matches; otherwise *both* must match. So `0 0 1 * 1` fires on
-  the 1st **and** every Monday, while `0 0 */1 * 1` fires on Mondays only.
+  restricted (no list item in the field starts with `*`), a day matches
+  if *either* matches; otherwise *both* must match. So `0 0 1 * 1` fires
+  on the 1st **and** every Monday, while `0 0 */1 * 1` fires on Mondays
+  only. `*,15` and `15,*` select the same days and behave identically.
 - **No wrapping ranges:** `22-2` and `FRI-MON` are errors with an
   explanation, not overnight spans.
 - **Timezones are explicit:** `after` must be timezone-aware (the CLI
@@ -119,7 +118,14 @@ then cross-reviewed by Antigravity (Gemini 4 Neon), which found 2 real bugs —
 a DST fall-back case that could return a past time, and a day-of-week step
 that wrongly included Sunday — both fixed with regression tests added. A third independent review
 (Amazon Quick, Smart tier) scored it 9.0/10 with no new bugs and suggested
-adding CI, which was done along with property/fuzz tests and symmetric
-prev-fire calculation. All behavior claims above are backed by the test
-suite in `tests/` (51 tests, all green, also run in CI), and the final code
-was reviewed and run by the team before submission.
+adding CI; property/fuzz tests and symmetric prev-fire calculation were
+added instead of relying on CI claims. A second Antigravity re-review then
+scored it 9.2/10 and found three boundary issues — an uncaught
+`OverflowError` at calendar extremes, `*,15` vs `15,*` asymmetry, and a
+missing CLI `--before` flag — all fixed with regression tests. The
+follow-up re-review scored it 9.7/10; its two remaining boundary bugs
+(non-UTC-offset calendar extremes, CLI empty-string arguments silently
+falling back to "now") were likewise fixed with regression tests. All
+behavior claims above are backed by the test suite in `tests/` (56 tests,
+all green), and the final code was reviewed and run by the team before
+submission.

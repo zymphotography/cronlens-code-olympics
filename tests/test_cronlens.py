@@ -305,6 +305,33 @@ class TestCLI(unittest.TestCase):
         # 02:05Z is 10:05 in Shanghai, so the next 09:00 is the next day.
         self.assertEqual(result.stdout.strip(), "2026-12-20T09:00:00+08:00")
 
+    def test_cli_prev_before_flag(self):
+        # --before is the symmetric name for the --prev end time;
+        # 2026-12-19 is a Saturday, previous Monday 09:00 is the 14th.
+        result = self.run_cli("0 9 * * MON", "--prev",
+                              "--before", "2026-12-19T00:00:00Z", "--count", "1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "2026-12-14T09:00:00+00:00")
+        for args in [("0 9 * * MON", "--prev", "--before", "2026-12-19T00:00:00Z",
+                      "--after", "2026-12-19T00:00:00Z"),
+                     ("0 9 * * MON", "--before", "2026-12-19T00:00:00Z"),
+                     ("0 9 * * MON", "--prev", "--before", "not-a-date")]:
+            result = self.run_cli(*args)
+            self.assertEqual(result.returncode, 2, args)
+            self.assertIn("error:", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+
+    def test_cli_empty_string_args_rejected(self):
+        # "" is a bad value, not a silent fallback to "now".
+        for args in [("* * * * *", "--after", ""),
+                     ("* * * * *", "--prev", "--before", ""),
+                     ("* * * * *", "--before", ""),
+                     ("* * * * *", "--tz", "")]:
+            result = self.run_cli(*args)
+            self.assertEqual(result.returncode, 2, args)
+            self.assertIn("error:", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+
     def test_cli_bad_input_no_traceback(self):
         for args in [("99 * * * *",), ("* * * * *", "--after", "2026-12-19"),
                      ("* * * * *", "--after", "not-a-date"),

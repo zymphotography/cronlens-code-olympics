@@ -7,7 +7,7 @@ Semantics (all documented in README and covered by tests):
   day-of-week 0 and 7 both mean Sunday, and the @hourly/@daily/
   @midnight/@weekly/@monthly/@yearly/@annually aliases.
 - Day matching follows the Vixie rule: when both day-of-month and
-  day-of-week are restricted (field text does not start with '*'),
+  day-of-week are restricted (no list item starts with '*'),
   a day matches if EITHER matches; otherwise both must match.
 - Ranges do not wrap: 22-2 and FRI-MON are errors, not overnight spans.
 - Times are wall-clock in the timezone of the `after` datetime.
@@ -222,12 +222,15 @@ def parse(expr) -> Schedule:
         for (name, lo, hi, names), field_text in zip(_FIELDS, fields)
     ]
     dow = frozenset(0 if v == 7 else v for v in parsed[4])
+    # A field counts as "star" if ANY list item starts with '*' (so
+    # "*,15" and "15,*" behave identically, as they select the same
+    # days); a plain startswith on the whole field made them differ.
     return Schedule(
         expr=expr.strip(),
         minutes=parsed[0], hours=parsed[1], dom=parsed[2],
         months=parsed[3], dow=dow,
-        dom_star=fields[2].startswith("*"),
-        dow_star=fields[4].startswith("*"),
+        dom_star=any(item.startswith("*") for item in fields[2].split(",")),
+        dow_star=any(item.startswith("*") for item in fields[4].split(",")),
     )
 
 
@@ -244,31 +247,57 @@ def _day_matches(sched: Schedule, day) -> bool:
 
 def _exists_locally(candidate: datetime) -> bool:
     """False for wall times inside a spring-forward gap."""
-    round_trip = candidate.astimezone(timezone.utc).astimezone(candidate.tzinfo)
+    try:
+        round_trip = candidate.astimezone(timezone.utc).astimezone(candidate.tzinfo)
+    except OverflowError:
+        return True  # instant beyond UTC range at calendar extremes
     return round_trip.replace(tzinfo=None) == candidate.replace(tzinfo=None)
+
+
+def _instant_key(moment: datetime) -> int:
+    """Microseconds since ordinal epoch, as an exact integer.
+
+    Comparing these keys compares UTC instants (fold-safe) without
+    converting through datetime, so year-1/year-9999 moments with a
+    non-UTC offset cannot overflow the way astimezone(utc) would.
+    """
+    offset_us = moment.utcoffset() // timedelta(microseconds=1)
+    wall_us = ((moment.toordinal() * 86400 + moment.hour * 3600
+                + moment.minute * 60 + moment.second) * 1_000_000
+               + moment.microsecond)
+    return wall_us - offset_us
+
+
+def _check_moment(value, label):
+    if not isinstance(value, datetime):
+        raise CronError(f"'{label}' must be a datetime, got {type(value).__name__}")
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise CronError(f"'{label}' must be timezone-aware; a naive time is ambiguous")
+    return value
 
 
 def next_after(expr, after: datetime) -> datetime:
     """First fire time strictly after `after` (must be timezone-aware)."""
     sched = expr if isinstance(expr, Schedule) else parse(expr)
-    if not isinstance(after, datetime):
-        raise CronError(f"'after' must be a datetime, got {type(after).__name__}")
-    if after.tzinfo is None or after.utcoffset() is None:
-        raise CronError("'after' must be timezone-aware; a naive time is ambiguous")
+    _check_moment(after, "after")
     times = sorted((h, m) for h in sched.hours for m in sched.minutes)
-    after_utc = after.astimezone(timezone.utc)
+    after_key = _instant_key(after)
     start_day = after.date()
     for offset in range(SEARCH_DAYS):
-        day = start_day + timedelta(days=offset)
+        try:
+            day = start_day + timedelta(days=offset)
+        except OverflowError:
+            break  # ran past datetime.max (year 9999): no match exists
         if not _day_matches(sched, day):
             continue
         for hour, minute in times:
             candidate = datetime(
                 day.year, day.month, day.day, hour, minute, tzinfo=after.tzinfo
             )
-            # Compare instants in UTC: same-tzinfo comparison ignores fold,
-            # which would return a past time during fall-back ambiguity.
-            if candidate.astimezone(timezone.utc) <= after_utc:
+            # Compare instants, not wall times: same-tzinfo comparison
+            # ignores fold, which would return a past time during
+            # fall-back ambiguity.
+            if _instant_key(candidate) <= after_key:
                 continue
             if not _exists_locally(candidate):
                 continue
@@ -294,14 +323,6 @@ def next_n(expr, after: datetime, count: int) -> list:
     return results
 
 
-def _check_moment(value, label):
-    if not isinstance(value, datetime):
-        raise CronError(f"'{label}' must be a datetime, got {type(value).__name__}")
-    if value.tzinfo is None or value.utcoffset() is None:
-        raise CronError(f"'{label}' must be timezone-aware; a naive time is ambiguous")
-    return value
-
-
 def prev_before(expr, before: datetime) -> datetime:
     """Last fire time strictly before `before` (must be timezone-aware).
 
@@ -313,17 +334,20 @@ def prev_before(expr, before: datetime) -> datetime:
     sched = expr if isinstance(expr, Schedule) else parse(expr)
     _check_moment(before, "before")
     times = sorted(((h, m) for h in sched.hours for m in sched.minutes), reverse=True)
-    before_utc = before.astimezone(timezone.utc)
+    before_key = _instant_key(before)
     start_day = before.date()
     for offset in range(SEARCH_DAYS):
-        day = start_day - timedelta(days=offset)
+        try:
+            day = start_day - timedelta(days=offset)
+        except OverflowError:
+            break  # ran before datetime.min (year 1): no match exists
         if not _day_matches(sched, day):
             continue
         for hour, minute in times:
             candidate = datetime(
                 day.year, day.month, day.day, hour, minute, tzinfo=before.tzinfo
             )
-            if candidate.astimezone(timezone.utc) >= before_utc:
+            if _instant_key(candidate) >= before_key:
                 continue
             if not _exists_locally(candidate):
                 continue
