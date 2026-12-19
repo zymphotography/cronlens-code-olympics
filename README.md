@@ -125,7 +125,10 @@ scored it 9.2/10 and found three boundary issues — an uncaught
 missing CLI `--before` flag — all fixed with regression tests. The
 follow-up re-review scored it 9.7/10; its two remaining boundary bugs
 (non-UTC-offset calendar extremes, CLI empty-string arguments silently
-falling back to "now") were likewise fixed with regression tests. All
+falling back to "now") were likewise fixed with regression tests. The
+final Antigravity re-review scored it 10.0/10 and the final Amazon Quick
+re-review 9.5/10. All
 behavior claims above are backed by the test suite in `tests/` (58 tests,
-all green), and the final code was reviewed and run by the team before
-submission.
+all green; the recorded full run is in [`AI_LOG.md`](AI_LOG.md), which is
+also the complete AI-use statement for this submission), and the final
+code was reviewed and run by the team before submission.
