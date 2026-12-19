@@ -123,6 +123,26 @@ class TestCalendarEdges(unittest.TestCase):
         self.assertEqual(next_after("0 0 */1 * 1", at("2026-12-19T00:00:00Z")),
                          at("2026-12-21T00:00:00Z"))
 
+    def test_both_day_fields_unrestricted_is_daily(self):
+        # README table rows: plain stars and */1 stars both mean daily.
+        for expr in ("0 0 * * *", "0 0 */1 * */1"):
+            self.assertEqual(
+                next_n(expr, at("2026-12-19T00:00:00Z"), 3),
+                [at("2026-12-20T00:00:00Z"), at("2026-12-21T00:00:00Z"),
+                 at("2026-12-22T00:00:00Z")], expr)
+
+    def test_parser_module_imports_standalone(self):
+        # Schedule lives in the leaf types module: importing the parser
+        # alone must not drag in (or cycle through) the search engine.
+        root = Path(__file__).resolve().parent.parent
+        proc = subprocess.run(
+            [sys.executable, "-B", "-c",
+             "import cronlens.parser, cronlens.types; "
+             "from cronlens.schedule import Schedule; "
+             "assert Schedule is cronlens.types.Schedule"],
+            cwd=root, capture_output=True, text=True, timeout=30)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
     def test_dom_only_and_dow_only(self):
         self.assertEqual(next_after("0 0 1 * *", at("2026-12-19T00:00:00Z")),
                          at("2027-01-01T00:00:00Z"))

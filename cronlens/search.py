@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from .errors import CronError, NoMatchError
 from .parser import parse
-from .schedule import Schedule
+from .types import Schedule
 
 MAX_COUNT = 1000
 SEARCH_DAYS = 366 * 10 + 2  # covers the 2096->2104 leap-year gap

@@ -6,7 +6,7 @@ Public API (unchanged by the internal module split):
 
 Internals, one concern per module:
     cronlens.errors   — CronError / NoMatchError
-    cronlens.schedule — the immutable, self-validating Schedule value
+    cronlens.types    — the immutable, self-validating Schedule value
     cronlens.parser   — strict expression parsing
     cronlens.search   — next/previous fire-time search (Vixie day rule,
                         DST gap/fall-back handling, instant comparison)
@@ -18,8 +18,8 @@ covered by the test suite.
 
 from .errors import CronError, NoMatchError
 from .parser import MAX_EXPR_LEN, parse
-from .schedule import Schedule
 from .search import MAX_COUNT, SEARCH_DAYS, next_after, next_n, prev_before, prev_n
+from .types import Schedule
 
 __all__ = [
     "CronError", "NoMatchError", "Schedule", "parse",

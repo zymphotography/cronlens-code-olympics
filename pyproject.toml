@@ -18,7 +18,7 @@ dev = ["ruff", "mypy"]
 packages = ["cronlens"]
 
 # Static quality gates (dev-only; the library itself is stdlib-only).
-# Run:  ruff check cronlens tests demo.py
+# Run:  ruff check .
 #       mypy cronlens
 [tool.ruff]
 target-version = "py39"

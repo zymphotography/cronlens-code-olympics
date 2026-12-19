@@ -9,7 +9,7 @@ oversized, and unsupported inputs are rejected with a clear error naming the
 field and the reason where applicable; there are no tracebacks and no silent
 fallbacks.
 
-**Precision highlights, all covered by the test suite (60 tests, all green):**
+**Precision highlights, all covered by the test suite (62 tests, all green):**
 
 - **DST handled exactly:** nonexistent local times in a spring-forward gap
   are skipped; ambiguous fall-back times fire once, at the first occurrence,
@@ -59,7 +59,7 @@ next_after("0 0 29 2 *", datetime(2027, 3, 1, tzinfo=timezone.utc))
 python3 -m unittest discover -s tests -v
 ```
 
-60 tests, all green, covering the edge cases listed below.
+62 tests, all green, covering the edge cases listed below.
 
 ## Decisions
 
@@ -69,11 +69,20 @@ python3 -m unittest discover -s tests -v
   and `2/20` meaning 2-to-max), month/day names (3-letter or full English,
   case-insensitive), day-of-week `0` and `7` both Sunday, and the aliases
   `@hourly @daily @midnight @weekly @monthly @yearly @annually`.
-- **Day rule (Vixie):** when both day-of-month and day-of-week are
-  restricted (no list item in the field starts with `*`), a day matches
-  if *either* matches; otherwise *both* must match. So `0 0 1 * 1` fires
-  on the 1st **and** every Monday, while `0 0 */1 * 1` fires on Mondays
-  only. `*,15` and `15,*` select the same days and behave identically.
+- **Day rule (Vixie, with one documented normalization):** when both
+  day-of-month and day-of-week are restricted, a day matches if *either*
+  matches; otherwise *both* must match. A field is unrestricted if any
+  list item in it is wildcard-led (`*`, `*/1`, `*,15`, `15,*`). Strict
+  Vixie cron only checks the field's first character, so under strict
+  Vixie `15,*` would count as restricted; CronLens deliberately
+  normalizes wildcard-led items anywhere in the list, because `*,15`
+  and `15,*` select exactly the same days and list order should not
+  change semantics — on that case it agrees with croniter (both fire
+  Mondays only for `0 0 15,* * 1`). Conversely `*/1` is unrestricted
+  here, as in Vixie, so `0 0 */1 * 1` fires Mondays only; croniter
+  differs on that one case and fires daily. So `0 0 1 * 1` fires on
+  the 1st **and** every Monday, while `0 0 */1 * 1` fires on Mondays
+  only, and `*,15` and `15,*` behave identically.
 - **No wrapping ranges:** `22-2` and `FRI-MON` are errors with an
   explanation, not overnight spans.
 - **Timezones are explicit:** `after` must be timezone-aware (the CLI
@@ -90,10 +99,19 @@ python3 -m unittest discover -s tests -v
 
 **DOM/DOW is OR, not AND — when both are restricted.** This is the
 Vixie cron rule and the single most misread part of cron. "Restricted"
-means no list item in the field starts with `*`:
+means no list item in the field is wildcard-led. That last phrase is a
+deliberate normalization, not strict Vixie: Vixie only inspects the
+field's first character, so `15,*` is restricted there but
+unrestricted here (same selected days as `*,15`, so order must not
+matter; croniter agrees on `15,*`). Where CronLens follows Vixie
+against croniter is `*/1`: wildcard-led, hence unrestricted, so
+`0 0 */1 * 1` is Mondays only here and in Vixie, while croniter
+fires it daily.
 
 | Expression | Meaning | Fires (from Sat 2026-12-19) |
 |---|---|---|
+| `0 0 * * *` | daily (both unrestricted → AND of two always-true) | Sun 2026-12-20, then every day |
+| `0 0 */1 * */1` | daily (`*/1` is wildcard-led → unrestricted, same as `*`) | Sun 2026-12-20, then every day |
 | `0 0 1 * 1` | 1st of month **OR** Monday | Mon 2026-12-21, Mon 2026-12-28, **Fri 2027-01-01** (the 1st, not a Monday) |
 | `0 0 1 * *` | 1st only (DOW is `*` → AND) | 2027-01-01 |
 | `0 0 * * 1` | Mondays only (DOM is `*` → AND) | Mon 2026-12-21 |
@@ -107,9 +125,11 @@ applies backwards: `prev_before("0 0 1 * 1", 2026-12-19)` is Monday
 and `test_star_in_list_is_order_independent` (`*,15` ≡ `15,*`).
 
 **February 29 fires only in leap years.** `0 0 29 2 *` from 2024-03-01
-fires 2028, 2032, 2036 — never in 2025–2027, and 2100 is not a leap
-year, so after 2096-02-29 the next fire is 2104-02-29 (the 10-year
-search horizon exists for exactly this gap). Covered by
+fires 2028, 2032, 2036 — never in 2025–2027. And 2100 is not a leap
+year despite being divisible by 4: century years are leap only when
+divisible by 400 (2000 was, 2100/2200/2300 are not), so after
+2096-02-29 the next fire is 2104-02-29 — an eight-year gap, which is
+what the 10-year search horizon exists for. Covered by
 `test_leap_day`, `test_leap_century_gap`, and
 `test_leap_day_sequence_skips_non_leap_years`. Impossible dates like
 `0 0 31 2 *` raise `NoMatchError` instead of rolling into March.
@@ -124,18 +144,24 @@ One concern per module; the public API (`parse`, `Schedule`,
 `CronError`, `NoMatchError`, `next_after`, `next_n`, `prev_before`,
 `prev_n`) is re-exported from `cronlens/__init__.py` unchanged:
 
-- `cronlens/errors.py` — error types (no circular imports)
-- `cronlens/schedule.py` — immutable, self-validating `Schedule`
-- `cronlens/parser.py` — strict expression parsing
+- `cronlens/errors.py` — error types (`CronError`, `NoMatchError`; both
+  raised and caught across parser/search/CLI — there is no other
+  error class)
+- `cronlens/types.py` — immutable, self-validating `Schedule` (leaf
+  module: depends only on `errors`, so parser and search import it
+  with no cycle; `cronlens/schedule.py` is a compatibility re-export)
+- `cronlens/parser.py` — strict expression parsing (imports standalone:
+  `python3 -c "import cronlens.parser"`)
 - `cronlens/search.py` — next/previous search, Vixie rule, DST handling
 - `cronlens/cli.py` — CLI (`cronlens/__main__.py` is a thin entry point)
 
 Dev-only static gates are configured in `pyproject.toml` and were run
-clean before submission (library itself stays stdlib-only):
+clean before submission (library itself stays stdlib-only). From the
+repository root:
 
 ```bash
-ruff check cronlens tests demo.py   # All checks passed
-mypy cronlens                       # strict mode: no issues, 7 files
+ruff check .       # All checks passed
+mypy cronlens      # strict mode: no issues
 ```
 
 ## Edge cases covered by tests
@@ -180,7 +206,7 @@ follow-up re-review scored it 9.7/10; its two remaining boundary bugs
 falling back to "now") were likewise fixed with regression tests. The
 final Antigravity re-review scored it 10.0/10 and the final Amazon Quick
 re-review 9.5/10. All
-behavior claims above are backed by the test suite in `tests/` (60 tests,
+behavior claims above are backed by the test suite in `tests/` (62 tests,
 all green; the recorded full run is in [`AI_LOG.md`](AI_LOG.md), which is
 also the complete AI-use statement for this submission), and the final
 code was reviewed and run by the team before submission.

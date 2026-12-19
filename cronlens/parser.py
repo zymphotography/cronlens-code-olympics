@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 
 from .errors import CronError
-from .schedule import Schedule
+from .types import Schedule
 
 MAX_EXPR_LEN = 500
 

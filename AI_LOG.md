@@ -129,3 +129,37 @@ locally but is **not** claimed as running: the push credential available
 at submission time lacked the `workflow` scope, so the workflow file
 could not be pushed. The README therefore makes no CI claim; the
 test-count claim rests on the recorded local runs above.
+
+## GPT-6.3 9.2 follow-up fixes
+
+- **Vixie wording made exact.** README now states the wildcard-led
+  normalization explicitly: any wildcard-led list item (`*`, `*/1`,
+  `*,15`, `15,*`) makes a day field unrestricted, whereas strict Vixie
+  only checks the field's first character (`15,*` restricted there).
+  Verified against croniter locally: it agrees on `15,*` (Mondays
+  only) but differs on `*/1` (croniter fires `0 0 */1 * 1` daily;
+  CronLens follows Vixie, Mondays only) — README says exactly that,
+  no blanket "matches croniter" claim. Table gained the
+  `0 0 * * *` and `0 0 */1 * */1` daily rows, pinned by
+  `test_both_day_fields_unrestricted_is_daily`. The 2100 rule is now
+  explained (century years leap only when divisible by 400).
+- **Schedule moved to leaf module `cronlens/types.py`** (depends only
+  on `errors`); parser/search import from there, `cronlens/schedule.py`
+  is a compatibility re-export. No parser↔schedule cycle remains
+  possible; `test_parser_module_imports_standalone` pins
+  `import cronlens.parser` in a subprocess.
+- **No `CronLensError` dead code exists** — grep over the repo finds
+  no such symbol; the only error types are `CronError`/`NoMatchError`,
+  both raised and caught across parser/search/cli.
+- **Static-gate entry points** in README/pyproject are now
+  `ruff check .` and `mypy cronlens` from the repository root.
+
+### 2026-12-19T01:30:25Z — full suite, 62 tests; ruff; mypy strict
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -v
+# Ran 62 tests in 2.596s — OK (exit code 0)
+ruff check .     # All checks passed
+mypy cronlens    # strict: no issues in 8 source files
+python3 -B -c "import cronlens.parser"   # standalone import OK
+```
