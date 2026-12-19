@@ -127,9 +127,9 @@ def next_n(expr: str | Schedule, after: datetime, count: int) -> list[datetime]:
 def prev_before(expr: str | Schedule, before: datetime) -> datetime:
     """Last fire time strictly before `before` (must be timezone-aware).
 
-    Exact mirror of next_after: same Vixie day rule, spring-forward gap
-    times never fire, fall-back ambiguous times fire once at the first
-    occurrence, and the result is always strictly earlier than `before`
+    Backward counterpart of next_after: same Vixie day rule, spring-forward
+    gap times do not fire, fall-back ambiguous times fire once at the first
+    occurrence, and the result is strictly earlier than `before`
     as a UTC instant (fold-safe).
     """
     sched = _as_schedule(expr)
