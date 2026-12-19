@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from cronlens import CronError, next_n
+from cronlens import CronError, next_n, prev_n
 
 AFTER = datetime(2026, 12, 19, 2, 5, tzinfo=timezone.utc)
 
@@ -17,7 +17,7 @@ for expr in ["61 * * * *", "0 0 31 2 *", "0 22-2 * * *"]:
     except CronError as exc:
         print(expr, "->", exc)
 
-from cronlens import prev_n
+
 print("prev of 0 9 * * MON:")
 for fire in prev_n("0 9 * * MON", AFTER, 3):
     print("  ", fire.isoformat())

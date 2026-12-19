@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cronlens"
+version = "1.2.0"
+description = "Strict 5-field cron parser and next/previous-fire calculator"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["ruff", "mypy"]
+
+[tool.setuptools]
+packages = ["cronlens"]
+
+# Static quality gates (dev-only; the library itself is stdlib-only).
+# Run:  ruff check cronlens tests demo.py
+#       mypy cronlens
+[tool.ruff]
+target-version = "py39"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+ignore = [
+    "UP007",  # X | Y in annotations is fine at runtime via __future__ annotations on 3.9
+]
+
+[tool.mypy]
+python_version = "3.10"  # mypy floor; runtime supports 3.9+
+strict = true
+warn_unused_ignores = true

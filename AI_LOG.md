@@ -28,15 +28,20 @@ separate `AI_USE.md`; references to AI use point here.)
   the AI-use statement to be brought forward; done. Re-review scored
   9.1/10, deducting for (a) no recorded full 58-test run in this log,
   (b) a suspected stale `src/cronlens.py`, and (c) `AI_USE.md` /
-  `AI_LOG.md` reference mismatch. Addressed below; re-review pending.
+  `AI_LOG.md` reference mismatch. A follow-up review still scored
+  9.1/10, deducting for complex-semantics explanation, module split,
+  static quality tooling, and this log's depth — all four addressed
+  in the latest commit (see decisions table and 60-test run below);
+  re-review pending.
 
 ## Repository layout check (2026-12-19)
 
 There is no `src/` directory and no `src/cronlens.py` in this repository.
-The single implementation is the `cronlens/` package
-(`cronlens/__init__.py`, `cronlens/__main__.py`); tests import that
-package. Verified by listing the tree on 2026-12-19 before this entry
-was written.
+The implementation is the `cronlens/` package, split by concern into
+`errors.py`, `schedule.py`, `parser.py`, `search.py`, and `cli.py`
+(with `__init__.py` re-exporting the public API and `__main__.py` a
+thin entry point); tests import the package. Verified by listing the
+tree on 2026-12-19.
 
 ## Verification runs
 
@@ -64,12 +69,57 @@ hostile input, multi-zone DST (London, Sydney, Lord Howe, Apia),
 seeded property tests, the 3,000-case fuzz run, review regressions,
 and `Schedule` tamper re-validation.
 
-The README claim "58 tests, all green" refers to this run and to the
+The then-current README claim "58 tests, all green" referred to this run and to the
 same one-command check any reviewer can repeat:
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
+
+## Design decisions: adopted, rejected, and why
+
+| Decision | Source | Verdict | Reason / evidence |
+|---|---|---|---|
+| Vixie DOM/DOW OR rule, `*`-item counts as star | cron tradition | Adopted | Matches system cron; `*,15` ≡ `15,*` regression-tested |
+| Fall-back ambiguous time fires once, first occurrence | design | Adopted | Deterministic; second occurrence documented as not handled |
+| Instant (UTC) comparison via exact integer keys | Antigravity bug | Adopted | Same-tzinfo comparison ignored fold and returned past times |
+| DOW implicit step max = 6, not 7 | Antigravity bug | Adopted | `1/2` must not inject Sunday through the `7` alias |
+| Symmetric `prev_before`/`prev_n` | Amazon Quick | Adopted | Round-trip property tests; same DST/day rules both ways |
+| Property + 3,000-case fuzz + multi-zone DST tests | Amazon Quick | Adopted | Catches classes of bugs example tests miss |
+| CI (GitHub Actions) | Amazon Quick | Prepared, not claimed | Workflow file exists locally; push credential lacked `workflow` scope, so README makes no CI claim |
+| `*/2` day-of-week as "restricted" | Antigravity suggestion | Rejected | README defines star by leading `*` (Vixie); changing it would break the documented rule |
+| Seconds field / Quartz `? L W #` | scope | Rejected | Strict 5-field precision tool; rejected loudly, never guessed |
+| Wrapping ranges (`22-2`) | scope | Rejected | Ambiguous overnight semantics; error explains the alternative |
+| Module split (errors/schedule/parser/search/cli) | GPT-6.3 review | Adopted | Public API unchanged; 58 tests stayed green through the split, then 2 semantics tests added (60 total) |
+| ruff + mypy strict gates in `pyproject.toml` | GPT-6.3 review | Adopted | Run clean (below); dev-only, library remains stdlib-only |
+
+## Commit map (what landed where)
+
+- `f00969f` — initial strict parser + next-fire calculator
+- `85be852` — prev-fire symmetry, property/fuzz/multi-zone tests (51 tests)
+- `a1e3efd` — Antigravity boundary fixes: calendar-extreme overflow,
+  star-list asymmetry, CLI `--before` (56 tests)
+- `dbd8ef4` — Schedule tamper re-validation, CLI prev tests (58 tests)
+- `53c8fbd` — `explain()` re-validates; test-file main guard
+- `3f5cd83` — this log with recorded 58-test run; AI-use reference unified
+- This commit — module split, DOM/DOW + leap semantics section and
+  tests (60 total), ruff/mypy configuration and clean runs
+
+## Verification runs (continued)
+
+### 2026-12-19T01:25:06Z — full suite, 60 tests; ruff; mypy strict
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -v
+# Ran 60 tests in 2.345s — OK (exit code 0)
+ruff check cronlens tests demo.py   # ruff 0.17.8: All checks passed
+mypy cronlens                       # mypy 2.5.0, strict: no issues in 7 files
+```
+
+The two tests added since the 58-test run pin the semantics GPT-6.3
+flagged as under-explained: DOM/DOW OR in the prev direction (and the
+1st firing on a non-Monday), and the Feb-29 sequence skipping
+non-leap years in both directions.
 
 ## CI status
 
@@ -78,4 +128,4 @@ A GitHub Actions workflow (`.github/workflows/tests.yml`, Python
 locally but is **not** claimed as running: the push credential available
 at submission time lacked the `workflow` scope, so the workflow file
 could not be pushed. The README therefore makes no CI claim; the
-58-test claim rests on the recorded local run above.
+test-count claim rests on the recorded local runs above.

@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from cronlens import CronError, NoMatchError, next_after, next_n, parse
+from cronlens import CronError, NoMatchError, next_after, next_n, parse, prev_before
 
 UTC = timezone.utc
 
@@ -98,6 +98,25 @@ class TestCalendarEdges(unittest.TestCase):
         # 2026-12-19 is Saturday. "1st OR Monday": Monday 2026-12-21 wins.
         self.assertEqual(next_after("0 0 1 * 1", at("2026-12-19T00:00:00Z")),
                          at("2026-12-21T00:00:00Z"))
+
+    def test_dom_dow_or_rule_prev_direction(self):
+        # Same OR rule backwards: before Sat 2026-12-19, "1st OR Monday"
+        # last fired Monday 2026-12-14, not 2026-12-01.
+        self.assertEqual(prev_before("0 0 1 * 1", at("2026-12-19T00:00:00Z")),
+                         at("2026-12-14T00:00:00Z"))
+        # And the 1st itself fires even when it is not a Monday
+        # (2027-01-01 is a Friday): OR, not AND.
+        self.assertEqual(next_after("0 0 1 * 1", at("2026-12-29T00:00:00Z")),
+                         at("2027-01-01T00:00:00Z"))
+
+    def test_leap_day_sequence_skips_non_leap_years(self):
+        # Feb 29 fires only in leap years; 2025-2027 and 2100 have none.
+        fires = next_n("0 0 29 2 *", at("2024-03-01T00:00:00Z"), 3)
+        self.assertEqual(fires, [at("2028-02-29T00:00:00Z"),
+                                 at("2032-02-29T00:00:00Z"),
+                                 at("2036-02-29T00:00:00Z")])
+        self.assertEqual(prev_before("0 0 29 2 *", at("2027-03-01T00:00:00Z")),
+                         at("2024-02-29T00:00:00Z"))
 
     def test_star_step_dom_counts_as_star(self):
         # */1 starts with '*', so AND rule: Mondays only, not daily.
@@ -259,11 +278,11 @@ class TestAgainstBruteForce(unittest.TestCase):
         rng = random.Random(20261219)
         checked = 0
         for _ in range(60):
-            minute = rng.choice(["*", "*/%d" % rng.randint(2, 30),
+            minute = rng.choice(["*", f"*/{rng.randint(2, 30)}",
                                  str(rng.randint(0, 59))])
             hour = rng.choice(["*", str(rng.randint(0, 23)),
-                               "%d-%d" % (a := rng.randint(0, 12), a + rng.randint(0, 11))])
-            dom = rng.choice(["*", str(rng.randint(1, 28)), "*/%d" % rng.randint(2, 9)])
+                               f"{(a := rng.randint(0, 12))}-{a + rng.randint(0, 11)}"])
+            dom = rng.choice(["*", str(rng.randint(1, 28)), f"*/{rng.randint(2, 9)}"])
             dow = rng.choice(["*", str(rng.randint(0, 7)), "1-5"])
             expr = f"{minute} {hour} {dom} * {dow}"
             start = at("2026-12-19T02:05:00Z") + timedelta(days=rng.randint(0, 60),

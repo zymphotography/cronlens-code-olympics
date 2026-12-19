@@ -10,6 +10,7 @@ Invariants checked, not examples:
   other exception, never a hang.
 """
 
+import contextlib
 import random
 import string
 import unittest
@@ -17,8 +18,14 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from cronlens import (
-    CronError, NoMatchError, Schedule, next_after, next_n, parse,
-    prev_before, prev_n,
+    CronError,
+    NoMatchError,
+    Schedule,
+    next_after,
+    next_n,
+    parse,
+    prev_before,
+    prev_n,
 )
 
 UTC = timezone.utc
@@ -98,10 +105,8 @@ class TestProperties(unittest.TestCase):
             except CronError:
                 continue
             # Anything that parses must also calculate or fail cleanly.
-            try:
+            with contextlib.suppress(CronError):
                 next_after(sched, datetime(2026, 1, 1, tzinfo=UTC))
-            except CronError:
-                pass
 
     def test_schedule_self_validation(self):
         good = dict(expr="x", minutes={0}, hours={0}, dom={1}, months={1},
@@ -213,7 +218,8 @@ class TestTamperAndCLI(unittest.TestCase):
             prev_before(sched, datetime(2026, 1, 1, tzinfo=UTC))
 
     def test_cli_prev_and_before(self):
-        import subprocess, sys
+        import subprocess
+        import sys
         out = subprocess.run(
             [sys.executable, "-m", "cronlens", "0 9 * * MON",
              "--before", "2026-12-19T02:05:00Z", "--prev", "--count", "2"],

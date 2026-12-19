@@ -9,7 +9,7 @@ oversized, and unsupported inputs are rejected with a clear error naming the
 field and the reason where applicable; there are no tracebacks and no silent
 fallbacks.
 
-**Precision highlights, all covered by the test suite (58 tests, all green):**
+**Precision highlights, all covered by the test suite (60 tests, all green):**
 
 - **DST handled exactly:** nonexistent local times in a spring-forward gap
   are skipped; ambiguous fall-back times fire once, at the first occurrence,
@@ -59,7 +59,7 @@ next_after("0 0 29 2 *", datetime(2027, 3, 1, tzinfo=timezone.utc))
 python3 -m unittest discover -s tests -v
 ```
 
-58 tests, all green, covering the edge cases listed below.
+60 tests, all green, covering the edge cases listed below.
 
 ## Decisions
 
@@ -85,6 +85,58 @@ python3 -m unittest discover -s tests -v
   1000, and the search horizon is 10 years (enough for the 2096→2104
   leap-year gap). A schedule that can never fire, like `0 0 31 2 *`,
   fails fast with a clear `NoMatchError` instead of looping.
+
+## Complex cron semantics (the parts people get wrong)
+
+**DOM/DOW is OR, not AND — when both are restricted.** This is the
+Vixie cron rule and the single most misread part of cron. "Restricted"
+means no list item in the field starts with `*`:
+
+| Expression | Meaning | Fires (from Sat 2026-12-19) |
+|---|---|---|
+| `0 0 1 * 1` | 1st of month **OR** Monday | Mon 2026-12-21, Mon 2026-12-28, **Fri 2027-01-01** (the 1st, not a Monday) |
+| `0 0 1 * *` | 1st only (DOW is `*` → AND) | 2027-01-01 |
+| `0 0 * * 1` | Mondays only (DOM is `*` → AND) | Mon 2026-12-21 |
+| `0 0 */1 * 1` | Mondays only (`*/1` starts with `*` → AND) | Mon 2026-12-21, not daily |
+
+So `0 0 1 * 1` does **not** mean "the first Monday of the month" — if
+you want that, cron cannot say it in one expression. The same OR rule
+applies backwards: `prev_before("0 0 1 * 1", 2026-12-19)` is Monday
+2026-12-14, not 2026-12-01. Covered by `test_dom_dow_or_rule`,
+`test_dom_dow_or_rule_prev_direction`, `test_star_step_dom_counts_as_star`,
+and `test_star_in_list_is_order_independent` (`*,15` ≡ `15,*`).
+
+**February 29 fires only in leap years.** `0 0 29 2 *` from 2024-03-01
+fires 2028, 2032, 2036 — never in 2025–2027, and 2100 is not a leap
+year, so after 2096-02-29 the next fire is 2104-02-29 (the 10-year
+search horizon exists for exactly this gap). Covered by
+`test_leap_day`, `test_leap_century_gap`, and
+`test_leap_day_sequence_skips_non_leap_years`. Impossible dates like
+`0 0 31 2 *` raise `NoMatchError` instead of rolling into March.
+
+**Steps anchor at the field minimum (or the range start).** `*/15` in
+minutes is 0,15,30,45; `2/20` means 2-to-max (2,22,42); day-of-week
+`1/2` is Mon/Wed/Fri — Sunday is *not* injected via the `7` alias.
+
+## Code layout and static checks
+
+One concern per module; the public API (`parse`, `Schedule`,
+`CronError`, `NoMatchError`, `next_after`, `next_n`, `prev_before`,
+`prev_n`) is re-exported from `cronlens/__init__.py` unchanged:
+
+- `cronlens/errors.py` — error types (no circular imports)
+- `cronlens/schedule.py` — immutable, self-validating `Schedule`
+- `cronlens/parser.py` — strict expression parsing
+- `cronlens/search.py` — next/previous search, Vixie rule, DST handling
+- `cronlens/cli.py` — CLI (`cronlens/__main__.py` is a thin entry point)
+
+Dev-only static gates are configured in `pyproject.toml` and were run
+clean before submission (library itself stays stdlib-only):
+
+```bash
+ruff check cronlens tests demo.py   # All checks passed
+mypy cronlens                       # strict mode: no issues, 7 files
+```
 
 ## Edge cases covered by tests
 
@@ -128,7 +180,7 @@ follow-up re-review scored it 9.7/10; its two remaining boundary bugs
 falling back to "now") were likewise fixed with regression tests. The
 final Antigravity re-review scored it 10.0/10 and the final Amazon Quick
 re-review 9.5/10. All
-behavior claims above are backed by the test suite in `tests/` (58 tests,
+behavior claims above are backed by the test suite in `tests/` (60 tests,
 all green; the recorded full run is in [`AI_LOG.md`](AI_LOG.md), which is
 also the complete AI-use statement for this submission), and the final
 code was reviewed and run by the team before submission.
